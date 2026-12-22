@@ -1,0 +1,933 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="ゆうしゃ">
+<title>ゆうしゃ と あくま</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap">
+<style>
+:root {
+  --sky: #141a3a;
+  --ink: #f3eedc;
+  --muted: #b9b4d6;
+  --moon: #ffe9a8;
+  --card: #1e2248;
+  --card-hi: #2b2f63;
+  --heart: #f28bb0;
+  --hero: #5fd38d;
+  --enemy: #c77dff;
+  --font: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Hiragino Sans", sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body {
+  height: 100%;
+  overflow: hidden;
+  background: var(--sky);
+  color: var(--ink);
+  font-family: var(--font);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  -webkit-touch-callout: none;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+#app {
+  height: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  position: relative;
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.screen {
+  display: none;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  padding: 20px;
+  text-align: center;
+}
+.screen.active { display: flex; }
+h1 { font-size: 2.2rem; font-weight: 700; color: var(--moon); text-shadow: 0 4px 0 rgba(0,0,0,.45); }
+h2 { font-size: 1.5rem; font-weight: 700; }
+.sub { color: var(--muted); line-height: 1.7; }
+.btn {
+  font: inherit; font-weight: 700; font-size: 1.5rem;
+  background: var(--moon); color: #1a1530;
+  border: 0; border-radius: 999px;
+  padding: 14px 48px; cursor: pointer;
+  box-shadow: 0 5px 0 #b9a66a;
+}
+.btn:active { transform: translateY(3px); box-shadow: 0 2px 0 #b9a66a; }
+.title-art { width: 100%; max-width: 380px; }
+
+/* ぶき えらび */
+.weapons { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; width: 100%; }
+.weapon {
+  font: inherit; color: inherit;
+  background: var(--card); border: 3px solid var(--card-hi); border-radius: 16px;
+  padding: 12px 8px; display: grid; gap: 4px; justify-items: center; cursor: pointer;
+}
+.weapon:active { background: var(--card-hi); border-color: var(--moon); }
+.weapon svg { width: 76px; height: 76px; }
+.weapon b { font-size: 1.2rem; }
+.weapon span { font-size: .82rem; color: var(--muted); line-height: 1.45; }
+
+/* たたかい */
+#battle { justify-content: flex-start; gap: 0; padding: 8px 10px 6px; }
+.hud { width: 100%; display: grid; gap: 6px; padding: 2px 4px 8px; }
+.hud-top { display: flex; justify-content: space-between; align-items: center; }
+.level { font-weight: 700; font-size: 1.25rem; color: var(--moon); }
+.sound {
+  font: inherit; font-size: .85rem; background: transparent; color: var(--muted);
+  border: 2px solid var(--card-hi); border-radius: 999px; padding: 4px 12px; cursor: pointer;
+}
+.sound[aria-pressed="true"] { color: var(--ink); border-color: var(--moon); }
+.bar-row { display: grid; grid-template-columns: 7.5em 1fr 2.4em; align-items: center; gap: 8px; font-size: .9rem; font-weight: 700; text-align: left; }
+.bar-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+.meter { height: 12px; background: #0c1030; border-radius: 999px; overflow: hidden; }
+.meter i { display: block; height: 100%; width: 100%; border-radius: 999px; transition: width .15s; }
+#heroBar { background: var(--hero); }
+#enemyBar { background: var(--enemy); }
+.arena { flex: 1; min-height: 0; width: 100%; display: block; }
+.controls {
+  width: 100%; height: 168px; flex-shrink: 0;
+  display: flex; justify-content: space-between; align-items: center; padding: 0 14px;
+}
+.joy {
+  width: 140px; height: 140px; border-radius: 50%;
+  background: rgba(255,255,255,.07); border: 3px solid rgba(255,233,168,.35);
+  position: relative; touch-action: none;
+}
+.knob {
+  width: 62px; height: 62px; border-radius: 50%;
+  background: var(--moon); box-shadow: 0 4px 0 #b9a66a;
+  position: absolute; left: 50%; top: 50%; margin: -31px 0 0 -31px;
+  pointer-events: none;
+}
+.atk {
+  width: 118px; height: 118px; border-radius: 50%; border: 0;
+  background: var(--heart); color: #1a1530;
+  font: inherit; font-weight: 700; font-size: 1.3rem;
+  box-shadow: 0 6px 0 #a8506f; touch-action: none; cursor: pointer;
+}
+.atk.press { transform: translateY(4px); box-shadow: 0 2px 0 #a8506f; }
+
+/* SVG の うごき */
+.wing-l { transform-box: fill-box; transform-origin: 100% 40%; animation: flapL .5s ease-in-out infinite; }
+.wing-r { transform-box: fill-box; transform-origin: 0% 40%; animation: flapR .5s ease-in-out infinite; }
+@keyframes flapL { 50% { transform: rotate(18deg); } }
+@keyframes flapR { 50% { transform: rotate(-18deg); } }
+.float { animation: float 2.2s ease-in-out infinite; }
+@keyframes float { 50% { transform: translateY(-5px); } }
+.twinkle { animation: twinkle 2.4s ease-in-out infinite; }
+.twinkle:nth-of-type(2n) { animation-delay: .8s; }
+.twinkle:nth-of-type(3n) { animation-delay: 1.6s; }
+@keyframes twinkle { 50% { opacity: .3; } }
+
+#message {
+  position: absolute; inset: 0; z-index: 10;
+  display: none; align-items: center; justify-content: center;
+  background: rgba(10,12,40,.6);
+  font-size: 1.8rem; font-weight: 700; line-height: 1.6; text-align: center;
+  color: var(--moon); text-shadow: 0 3px 0 rgba(0,0,0,.5);
+  padding: 20px; pointer-events: none;
+}
+#message.show { display: flex; }
+#over .big-num { font-size: 1.3rem; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <section id="title" class="screen active">
+    <h1>ゆうしゃ と あくま</h1>
+    <svg id="titleArt" class="title-art" viewBox="0 0 380 220"></svg>
+    <p class="sub">まるい スティックで うごいて<br>こうげき ボタンで あくまを たおそう！</p>
+    <button type="button" id="startBtn" class="btn">はじめる</button>
+  </section>
+
+  <section id="select" class="screen">
+    <h2>ぶきを えらんでね</h2>
+    <div id="weapons" class="weapons"></div>
+  </section>
+
+  <section id="battle" class="screen">
+    <div class="hud">
+      <div class="hud-top">
+        <span class="level">レベル <span id="lv">1</span></span>
+        <button type="button" id="sound" class="sound" aria-pressed="true">おと：おん</button>
+      </div>
+      <div class="bar-row">
+        <span id="enemyName">こあくま</span>
+        <div class="meter"><i id="enemyBar"></i></div>
+        <span class="num" id="enemyHp">100</span>
+      </div>
+      <div class="bar-row">
+        <span>ゆうしゃ</span>
+        <div class="meter"><i id="heroBar"></i></div>
+        <span class="num" id="heroHp">100</span>
+      </div>
+    </div>
+
+    <svg id="arena" class="arena" viewBox="0 0 400 520" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#141a3a"/>
+          <stop offset="1" stop-color="#3a3470"/>
+        </linearGradient>
+        <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+          <stop offset="0" stop-color="#ffe9a8" stop-opacity=".45"/>
+          <stop offset="1" stop-color="#ffe9a8" stop-opacity="0"/>
+        </radialGradient>
+        <clipPath id="arenaClip"><rect width="400" height="520" rx="18"/></clipPath>
+      </defs>
+      <g clip-path="url(#arenaClip)">
+        <rect width="400" height="520" fill="url(#sky)"/>
+        <circle cx="330" cy="62" r="80" fill="url(#glow)"/>
+        <circle cx="330" cy="62" r="34" fill="#ffe9a8"/>
+        <circle cx="344" cy="52" r="31" fill="#1a1f44"/>
+        <g fill="#fff6d8">
+          <circle class="twinkle" cx="40" cy="40" r="2.2"/>
+          <circle class="twinkle" cx="110" cy="90" r="1.6"/>
+          <circle class="twinkle" cx="180" cy="30" r="2"/>
+          <circle class="twinkle" cx="240" cy="100" r="1.5"/>
+          <circle class="twinkle" cx="270" cy="25" r="1.8"/>
+          <circle class="twinkle" cx="380" cy="130" r="1.6"/>
+          <path class="twinkle" d="M80 20 l3 7 l7 3 l-7 3 l-3 7 l-3 -7 l-7 -3 l7 -3 z"/>
+        </g>
+        <!-- とおくの おしろ -->
+        <g fill="#231d47">
+          <rect x="20" y="96" width="34" height="60"/>
+          <path d="M14 98 L37 66 L60 98 Z"/>
+          <rect x="60" y="120" width="90" height="36"/>
+          <rect x="150" y="80" width="40" height="76"/>
+          <path d="M144 82 L170 44 L196 82 Z"/>
+          <rect x="196" y="116" width="120" height="40"/>
+          <rect x="300" y="100" width="36" height="56"/>
+          <path d="M294 102 L318 72 L342 102 Z"/>
+          <rect x="336" y="124" width="64" height="32"/>
+        </g>
+        <g fill="#ffe9a8" opacity=".7">
+          <rect x="33" y="114" width="8" height="12" rx="4"/>
+          <rect x="166" y="100" width="8" height="12" rx="4"/>
+          <rect x="314" y="118" width="8" height="12" rx="4"/>
+        </g>
+        <!-- たたかう ばしょ（おしろの おくじょう）-->
+        <rect x="0" y="156" width="400" height="364" fill="#1e1940"/>
+        <g fill="#2b2458">
+          <rect x="0" y="146" width="28" height="18"/><rect x="44" y="146" width="28" height="18"/>
+          <rect x="88" y="146" width="28" height="18"/><rect x="132" y="146" width="28" height="18"/>
+          <rect x="176" y="146" width="28" height="18"/><rect x="220" y="146" width="28" height="18"/>
+          <rect x="264" y="146" width="28" height="18"/><rect x="308" y="146" width="28" height="18"/>
+          <rect x="352" y="146" width="28" height="18"/>
+        </g>
+        <g stroke="#2a2352" stroke-width="2">
+          <path d="M0 210 H400 M0 270 H400 M0 330 H400 M0 390 H400 M0 450 H400"/>
+          <path d="M50 164 V210 M150 164 V210 M250 164 V210 M350 164 V210"/>
+          <path d="M100 210 V270 M200 210 V270 M300 210 V270"/>
+          <path d="M50 270 V330 M150 270 V330 M250 270 V330 M350 270 V330"/>
+          <path d="M100 330 V390 M200 330 V390 M300 330 V390"/>
+          <path d="M50 390 V450 M150 390 V450 M250 390 V450 M350 390 V450"/>
+          <path d="M100 450 V520 M200 450 V520 M300 450 V520"/>
+        </g>
+        <g id="shots"></g>
+        <g id="chars"></g>
+        <g id="fx"></g>
+      </g>
+    </svg>
+
+    <div class="controls">
+      <div id="joy" class="joy" aria-label="いどう"><div id="knob" class="knob"></div></div>
+      <button type="button" id="atkBtn" class="atk">こうげき</button>
+    </div>
+  </section>
+
+  <section id="over" class="screen">
+    <h1>ゲームオーバー</h1>
+    <svg id="overArt" class="title-art" viewBox="0 0 380 170"></svg>
+    <p class="big-num">レベル <span id="finalLv">1</span> まで いけたよ！</p>
+    <button type="button" id="retryBtn" class="btn">もういちど</button>
+  </section>
+
+  <div id="message"></div>
+</div>
+
+<script>
+(() => {
+  // ===== せってい（あとで ちょうせい しやすいように まとめてある）=====
+  const CONFIG = {
+    heroMaxHp: 100,
+    enemyMaxHp: 100,
+    attackDamage: 1,      // ゆうしゃ の こうげき 1かい で へる かず
+    enemyDamage: 1,       // あくま の こうげき 1かい で へる かず
+    heroSpeed: 170,       // ゆうしゃ の はやさ
+    healOnLevelUp: true,  // レベルアップ で ゆうしゃ の たいりょく を もどすか
+    hurtInvincible: 0.6,  // こうげき された あと むてき に なる じかん（びょう）
+  }
+
+  // あくま の つよさ（レベル lv ごと）
+  function enemyParams (lv) {
+    return {
+      speed: Math.min(60 + lv * 15, 200),          // うごく はやさ
+      windup: Math.max(0.25, 0.65 - lv * 0.04),    // 「！」が でてから こうげき するまで
+      atkCd: Math.max(0.5, 1.5 - lv * 0.1),        // つぎの こうげき までの じかん
+      chase: Math.min(0.45 + lv * 0.07, 0.95),     // ゆうしゃ を おいかける かくりつ
+      shoot: lv >= 3,                               // ひのたま を うつか
+      shotCd: Math.max(1.0, 3.6 - lv * 0.25),
+      shotSpeed: 150 + lv * 12,
+      scale: 1 + Math.min(lv - 1, 6) * 0.05,        // からだ の おおきさ
+    }
+  }
+
+  const ENEMY_LOOKS = [
+    { name: 'こあくま', skin: '#7a3fb0', belly: '#a66ad6' },
+    { name: 'あくま', skin: '#c0394b', belly: '#e8707e' },
+    { name: 'こおりあくま', skin: '#3a7bd5', belly: '#7fb0f0' },
+    { name: 'もりのあくま', skin: '#2f9e5b', belly: '#6fd394' },
+    { name: 'いわあくま', skin: '#6b6b7a', belly: '#9a9aab' },
+    { name: 'ほのおあくま', skin: '#e0662a', belly: '#ffa264' },
+    { name: 'まおう', skin: '#2a2440', belly: '#4a4070', crown: true },
+  ]
+
+  const WEAPONS = {
+    sword: { name: 'けん', hint: 'ちかくで ズバッと きる', type: 'melee', range: 82, arc: 0.3, cooldown: 0.28 },
+    axe: { name: 'おの', hint: 'ひろく きれるけど<br>ちょっと おそい', type: 'melee', range: 100, arc: -0.2, cooldown: 0.5 },
+    bow: { name: 'ゆみ', hint: 'とおくから やを うつ', type: 'shot', shot: 'arrow', speed: 430, cooldown: 0.4 },
+    wand: { name: 'まほうのつえ', hint: 'ほしの まほうが<br>あくまを おいかける', type: 'shot', shot: 'star', speed: 250, cooldown: 0.5, homing: 3 },
+  }
+
+  // ===== え（SVG）=====
+  const WEAPON_ART = {
+    sword: '<path d="M-3 -4 L-3 -38 L0 -45 L3 -38 L3 -4 Z" fill="#e6eef7" stroke="#8fa3b8" stroke-width="1.2"/><rect x="-10" y="-7" width="20" height="5" rx="2.5" fill="#ffd34d"/><rect x="-2.5" y="-2" width="5" height="10" rx="2" fill="#8a5a2b"/>',
+    axe: '<rect x="-2.5" y="-42" width="5" height="52" rx="2.5" fill="#8a5a2b"/><path d="M2 -42 Q26 -40 24 -18 Q14 -26 2 -24 Z" fill="#d7dee8" stroke="#8796a8" stroke-width="1.2"/>',
+    bow: '<path d="M-2 -30 Q20 -10 -2 10" stroke="#a86a32" stroke-width="4.5" fill="none" stroke-linecap="round"/><line x1="-2" y1="-30" x2="-2" y2="10" stroke="#f3eedc" stroke-width="1.2"/>',
+    wand: '<rect x="-2.5" y="-30" width="5" height="40" rx="2.5" fill="#7b4fb8"/><path d="M0 -48 L4 -40 L13 -39 L6 -33 L8 -24 L0 -29 L-8 -24 L-6 -33 L-13 -39 L-4 -40 Z" fill="#ffe14d"/>',
+  }
+
+  function heroArt (weapon, sad) {
+    const eyes = sad
+      ? '<path d="M-11 -13 L-3 -13 M5 -13 L13 -13" stroke="#2a1a10" stroke-width="2.5" stroke-linecap="round"/>'
+      : '<ellipse cx="-7" cy="-13" rx="3.5" ry="5" fill="#2a1a10"/><ellipse cx="9" cy="-13" rx="3.5" ry="5" fill="#2a1a10"/>' +
+        '<circle cx="-6" cy="-15" r="1.4" fill="#fff"/><circle cx="10" cy="-15" r="1.4" fill="#fff"/>'
+    const mouth = sad
+      ? '<path d="M-2 -1 Q2 -5 6 -1" stroke="#7a3a20" stroke-width="2" fill="none" stroke-linecap="round"/>'
+      : '<path d="M-2 -3 Q2 1 6 -3" stroke="#7a3a20" stroke-width="2" fill="none" stroke-linecap="round"/>'
+    return `
+      <ellipse cx="0" cy="40" rx="24" ry="6" fill="#000" opacity=".3"/>
+      <g class="h-flip"><g class="h-bob">
+        <path d="M-17 0 Q-30 26 -24 38 L24 38 Q30 26 17 0 Z" fill="#d94a5a"/>
+        <rect x="-12" y="24" width="10" height="15" rx="4" fill="#3b3f7a"/>
+        <rect x="2" y="24" width="10" height="15" rx="4" fill="#3b3f7a"/>
+        <rect x="-16" y="0" width="32" height="28" rx="11" fill="#3d7bd9"/>
+        <rect x="-16" y="16" width="32" height="5" fill="#8a5a2b"/>
+        <rect x="-3.5" y="14.5" width="7" height="8" rx="1.5" fill="#ffd34d"/>
+        <circle cx="0" cy="-16" r="22" fill="#ffdcb8"/>
+        <path d="M-23 -14 Q-25 -42 0 -41 Q25 -42 23 -14 Q18 -27 6 -27 Q8 -22 2 -20 Q0 -26 -8 -27 Q-18 -28 -23 -14 Z" fill="#8a4b22"/>
+        <path d="M-22 -25 Q0 -36 22 -25 L22 -20 Q0 -31 -22 -20 Z" fill="#ffd34d"/>
+        <circle cx="0" cy="-31" r="4.5" fill="#4dd2ff" stroke="#fff" stroke-width="1"/>
+        ${eyes}
+        <ellipse cx="-14" cy="-5" rx="5" ry="3" fill="#f28bb0" opacity=".6"/>
+        <ellipse cx="16" cy="-5" rx="5" ry="3" fill="#f28bb0" opacity=".6"/>
+        ${mouth}
+        <g class="h-weapon" transform="translate(18 12) rotate(20)">${WEAPON_ART[weapon]}</g>
+        <circle cx="18" cy="12" r="5.5" fill="#ffdcb8"/>
+      </g></g>`
+  }
+
+  function demonArt () {
+    return `
+      <ellipse cx="0" cy="44" rx="26" ry="6" fill="#000" opacity=".3"/>
+      <g class="d-flip"><g class="float">
+        <path class="wing-l" d="M-16 -4 C-38 -38 -66 -30 -72 -12 C-60 -14 -56 -4 -58 6 C-48 2 -40 6 -36 14 C-30 6 -22 4 -16 6 Z" fill="#3a2156"/>
+        <path class="wing-r" d="M16 -4 C38 -38 66 -30 72 -12 C60 -14 56 -4 58 6 C48 2 40 6 36 14 C30 6 22 4 16 6 Z" fill="#3a2156"/>
+        <path class="d-tail" d="M14 28 Q36 44 42 20" stroke="#7a3fb0" stroke-width="5" fill="none" stroke-linecap="round"/>
+        <path d="M37 14 L50 15 L42 26 Z" fill="#3a2156"/>
+        <path d="M-20 -20 Q-34 -44 -18 -50 Q-20 -36 -8 -28 Z" fill="#f3eedc"/>
+        <path d="M20 -20 Q34 -44 18 -50 Q20 -36 8 -28 Z" fill="#f3eedc"/>
+        <ellipse class="d-skin" cx="0" cy="4" rx="30" ry="32" fill="#7a3fb0"/>
+        <ellipse class="d-belly" cx="0" cy="16" rx="18" ry="15" fill="#a66ad6"/>
+        <ellipse cx="-12" cy="36" rx="9" ry="5" fill="#3a2156"/>
+        <ellipse cx="12" cy="36" rx="9" ry="5" fill="#3a2156"/>
+        <path d="M-20 -14 L-5 -8 M20 -14 L5 -8" stroke="#1a0d20" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="-10" cy="-3" r="6" fill="#fff"/>
+        <circle cx="10" cy="-3" r="6" fill="#fff"/>
+        <circle cx="-9" cy="-2" r="3.2" fill="#e8304a"/>
+        <circle cx="11" cy="-2" r="3.2" fill="#e8304a"/>
+        <path d="M-10 10 Q0 18 10 10" stroke="#1a0d20" stroke-width="2.5" fill="none" stroke-linecap="round"/>
+        <path d="M-7 11.5 L-5 17 L-3 13 Z M7 11.5 L5 17 L3 13 Z" fill="#fff"/>
+        <path class="d-crown" d="M-16 -28 L-16 -44 L-8 -36 L0 -50 L8 -36 L16 -44 L16 -28 Z" fill="#ffd34d" stroke="#b9862a" stroke-width="1.5" display="none"/>
+        <ellipse class="d-flash" cx="0" cy="4" rx="31" ry="33" fill="#fff" opacity="0"/>
+      </g></g>
+      <text class="d-alert" x="0" y="-58" text-anchor="middle" font-size="34" font-weight="700" fill="#ff5a6e" stroke="#fff" stroke-width="1.5" opacity="0">！</text>`
+  }
+
+  const SHOT_ART = {
+    arrow: '<line x1="-14" y1="0" x2="10" y2="0" stroke="#d9b38c" stroke-width="3" stroke-linecap="round"/><path d="M10 -5 L19 0 L10 5 Z" fill="#e6eef7"/><path d="M-14 0 L-20 -5 M-14 0 L-20 5" stroke="#f28bb0" stroke-width="2.5" stroke-linecap="round"/>',
+    star: '<circle r="14" fill="#ffe14d" opacity=".25"/><path d="M0 -12 L3.5 -4 L12 -3.5 L5.5 2.5 L7.5 11 L0 6.5 L-7.5 11 L-5.5 2.5 L-12 -3.5 L-3.5 -4 Z" fill="#ffe14d"/>',
+    fire: '<circle r="13" fill="#ff5a3d" opacity=".35"/><circle r="9" fill="#ff8a3d"/><circle r="4.5" fill="#ffe14d"/>',
+  }
+
+  // ===== べんり =====
+  const $ = (id) => document.getElementById(id)
+  const NS = 'http://www.w3.org/2000/svg'
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v))
+  const rand = (a, b) => a + Math.random() * (b - a)
+  function svgEl (html, parent) {
+    const g = document.createElementNS(NS, 'g')
+    g.innerHTML = html
+    parent.appendChild(g)
+    return g
+  }
+  // うごける はんい
+  const X0 = 34, X1 = 366, Y0 = 200, Y1 = 470
+
+  // ===== おと（Web Audio、ファイル なし）=====
+  const SKEY = 'yuusha-sound'
+  let soundOn = true
+  try { soundOn = localStorage.getItem(SKEY) !== 'off' } catch (e) {}
+  let ctx = null
+  function ac () {
+    if (!ctx) {
+      const C = window.AudioContext || window.webkitAudioContext
+      if (!C) return null
+      ctx = new C()
+    }
+    if (ctx.state === 'suspended') ctx.resume()
+    return ctx
+  }
+  function tone (f1, f2, dur, type, when, vol) {
+    if (!soundOn) return
+    const c = ac()
+    if (!c) return
+    const t = c.currentTime + when
+    const o = c.createOscillator()
+    const g = c.createGain()
+    o.type = type
+    o.frequency.setValueAtTime(f1, t)
+    o.frequency.exponentialRampToValueAtTime(f2, t + dur)
+    g.gain.setValueAtTime(0.0001, t)
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.01)
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur)
+    o.connect(g)
+    g.connect(c.destination)
+    o.start(t)
+    o.stop(t + dur + 0.05)
+  }
+  const SFX = {
+    sword: () => tone(1100, 400, 0.09, 'triangle', 0, 0.1),
+    axe: () => tone(420, 140, 0.14, 'sawtooth', 0, 0.06),
+    bow: () => tone(1300, 600, 0.07, 'square', 0, 0.04),
+    wand: () => { tone(800, 1600, 0.15, 'sine', 0, 0.08); tone(1200, 2000, 0.1, 'sine', 0.06, 0.05) },
+    hit: () => tone(320, 110, 0.08, 'square', 0, 0.06),
+    hurt: () => tone(220, 80, 0.18, 'sawtooth', 0, 0.08),
+    alert: () => tone(1000, 1000, 0.05, 'square', 0, 0.03),
+    fire: () => tone(260, 520, 0.16, 'triangle', 0, 0.07),
+    tap: () => tone(660, 990, 0.1, 'sine', 0, 0.08),
+    win: () => [523, 659, 784, 1046].forEach((f, i) => tone(f, f, 0.3, 'sine', i * 0.12, 0.1)),
+    lose: () => [440, 349, 262].forEach((f, i) => tone(f, f * 0.95, 0.35, 'triangle', i * 0.28, 0.12)),
+  }
+  function renderSound () {
+    $('sound').textContent = soundOn ? 'おと：おん' : 'おと：おふ'
+    $('sound').setAttribute('aria-pressed', String(soundOn))
+  }
+  $('sound').addEventListener('click', () => {
+    soundOn = !soundOn
+    try { localStorage.setItem(SKEY, soundOn ? 'on' : 'off') } catch (e) {}
+    renderSound()
+    SFX.tap()
+  })
+  renderSound()
+
+  // ===== がめん =====
+  function show (id) {
+    document.querySelectorAll('.screen').forEach((el) => el.classList.remove('active'))
+    $(id).classList.add('active')
+  }
+  function showMessage (html, ms) {
+    const el = $('message')
+    el.innerHTML = html
+    el.classList.add('show')
+    return new Promise((resolve) => setTimeout(() => { el.classList.remove('show'); resolve() }, ms))
+  }
+
+  // タイトル の え
+  ;(function buildTitle () {
+    const svg = $('titleArt')
+    svg.innerHTML = `
+      <circle cx="190" cy="80" r="70" fill="#ffe9a8" opacity=".12"/>
+      <circle cx="190" cy="80" r="40" fill="#ffe9a8"/>
+      <circle cx="206" cy="68" r="36" fill="#141a3a"/>
+      <rect x="20" y="186" width="340" height="10" rx="5" fill="#2b2458"/>`
+    const h = svgEl(heroArt('sword'), svg)
+    h.setAttribute('transform', 'translate(110 140) scale(1.15)')
+    const d = svgEl(demonArt(), svg)
+    d.setAttribute('transform', 'translate(275 128) scale(1.1)')
+  })()
+
+  // ぶき えらび
+  ;(function buildWeapons () {
+    const box = $('weapons')
+    Object.entries(WEAPONS).forEach(([key, w]) => {
+      const btn = document.createElement('button')
+      btn.type = 'button'
+      btn.className = 'weapon'
+      btn.innerHTML = `<svg viewBox="-32 -56 64 72"><g transform="rotate(25 0 -18)">${WEAPON_ART[key]}</g></svg><b>${w.name}</b><span>${w.hint}</span>`
+      btn.addEventListener('click', () => { SFX.tap(); newGame(key) })
+      box.appendChild(btn)
+    })
+  })()
+
+  $('startBtn').addEventListener('click', () => { SFX.tap(); show('select') })
+  $('retryBtn').addEventListener('click', () => { SFX.tap(); show('select') })
+
+  // ===== ゲーム の じょうたい =====
+  let S = null
+  let gameId = 0
+  const input = { x: 0, y: 0 }
+  const keys = new Set()
+
+  const layer = { chars: $('chars'), shots: $('shots'), fx: $('fx') }
+
+  function newGame (weaponKey) {
+    gameId++
+    layer.chars.innerHTML = ''
+    layer.shots.innerHTML = ''
+    layer.fx.innerHTML = ''
+    const heroEl = svgEl(heroArt(weaponKey), layer.chars)
+    const enemyEl = svgEl(demonArt(), layer.chars)
+    S = {
+      id: gameId,
+      weapon: weaponKey,
+      level: 1,
+      playing: false,
+      hero: {
+        x: 200, y: 430, face: 1, dir: { x: 0, y: -1 },
+        hp: CONFIG.heroMaxHp, cd: 0, swing: 0, inv: 0, moving: false,
+        el: heroEl,
+        flip: heroEl.querySelector('.h-flip'),
+        bob: heroEl.querySelector('.h-bob'),
+        weaponEl: heroEl.querySelector('.h-weapon'),
+      },
+      enemy: {
+        x: 200, y: 250, face: -1, hp: CONFIG.enemyMaxHp,
+        state: 'move', t: 0, think: 0, chasing: false, target: { x: 200, y: 250 },
+        atkCd: 1, shotCd: 2, flash: 0, scale: 1,
+        el: enemyEl,
+        flip: enemyEl.querySelector('.d-flip'),
+        flashEl: enemyEl.querySelector('.d-flash'),
+        alertEl: enemyEl.querySelector('.d-alert'),
+      },
+      shots: [],
+      fx: [],
+      params: enemyParams(1),
+    }
+    show('battle')
+    startRound()
+  }
+
+  function looks (lv) { return ENEMY_LOOKS[Math.min(lv - 1, ENEMY_LOOKS.length - 1)] }
+
+  async function startRound () {
+    const myId = S.id
+    const h = S.hero
+    const e = S.enemy
+    S.playing = false
+    S.params = enemyParams(S.level)
+    const look = looks(S.level)
+    e.el.querySelector('.d-skin').setAttribute('fill', look.skin)
+    e.el.querySelector('.d-tail').setAttribute('stroke', look.skin)
+    e.el.querySelector('.d-belly').setAttribute('fill', look.belly)
+    e.el.querySelector('.d-crown').setAttribute('display', look.crown ? 'inline' : 'none')
+    e.scale = S.params.scale
+    e.hp = CONFIG.enemyMaxHp
+    e.x = 200; e.y = 250; e.state = 'move'; e.atkCd = 1.2; e.shotCd = 2; e.think = 0; e.flash = 0
+    h.x = 200; h.y = 430; h.inv = 0; h.cd = 0; h.swing = 0
+    S.shots.forEach((s) => s.el.remove())
+    S.shots = []
+    S.fx.forEach((f) => f.el.remove())
+    S.fx = []
+    updateHud()
+    draw(0)
+    await showMessage(`${look.name} が<br>あらわれた！`, 1400)
+    if (!S || S.id !== myId) return
+    S.playing = true
+  }
+
+  function updateHud () {
+    const h = S.hero
+    const e = S.enemy
+    $('lv').textContent = S.level
+    $('enemyName').textContent = looks(S.level).name
+    $('enemyHp').textContent = e.hp
+    $('heroHp').textContent = h.hp
+    $('enemyBar').style.width = (e.hp / CONFIG.enemyMaxHp * 100) + '%'
+    $('heroBar').style.width = (h.hp / CONFIG.heroMaxHp * 100) + '%'
+  }
+
+  // ===== こうか（エフェクト）=====
+  function addFx (html, x, y, life, update) {
+    const el = svgEl(html, layer.fx)
+    el.setAttribute('transform', `translate(${x} ${y})`)
+    S.fx.push({ el, x, y, t: 0, life, update })
+  }
+  function popText (x, y, text, color) {
+    addFx(`<text text-anchor="middle" font-size="22" font-weight="700" fill="${color}" stroke="#1a1530" stroke-width="3" paint-order="stroke" font-family="Zen Maru Gothic, sans-serif">${text}</text>`,
+      x + rand(-10, 10), y, 0.6, (f, p) => {
+        f.el.setAttribute('transform', `translate(${f.x} ${f.y - p * 40})`)
+        f.el.setAttribute('opacity', String(1 - p))
+      })
+  }
+  function slashFx (x, y, angle, big) {
+    const r = big ? 46 : 36
+    addFx(`<path d="M${-r * 0.3} ${-r} Q${r} 0 ${-r * 0.3} ${r}" stroke="#fff" stroke-width="${big ? 8 : 6}" fill="none" stroke-linecap="round"/>`,
+      x, y, 0.15, (f, p) => {
+        f.el.setAttribute('transform', `translate(${f.x} ${f.y}) rotate(${angle})`)
+        f.el.setAttribute('opacity', String(1 - p))
+      })
+  }
+  function clawFx (x, y) {
+    addFx('<path d="M-14 -16 L6 12 M-4 -18 L14 10 M6 -18 L20 4" stroke="#ff5a6e" stroke-width="4" stroke-linecap="round"/>',
+      x, y, 0.25, (f, p) => f.el.setAttribute('opacity', String(1 - p)))
+  }
+  function sparkFx (x, y) {
+    addFx('<path d="M0 -14 L3 -3 L14 0 L3 3 L0 14 L-3 3 L-14 0 L-3 -3 Z" fill="#ffe9a8"/>',
+      x, y, 0.2, (f, p) => {
+        f.el.setAttribute('transform', `translate(${f.x} ${f.y}) scale(${0.6 + p})`)
+        f.el.setAttribute('opacity', String(1 - p))
+      })
+  }
+
+  // ===== こうげき =====
+  function heroAttack () {
+    if (!S || !S.playing) return
+    const h = S.hero
+    const e = S.enemy
+    if (h.cd > 0) return
+    const w = WEAPONS[S.weapon]
+    h.cd = w.cooldown
+    h.swing = 0.2
+    SFX[S.weapon]()
+    const angle = Math.atan2(h.dir.y, h.dir.x) * 180 / Math.PI
+    if (w.type === 'melee') {
+      slashFx(h.x + h.dir.x * 34, h.y - 6 + h.dir.y * 34, angle, S.weapon === 'axe')
+      const dx = e.x - h.x
+      const dy = e.y - h.y
+      const d = Math.hypot(dx, dy) || 1
+      const dot = (dx * h.dir.x + dy * h.dir.y) / d
+      if (d < w.range + 30 * (e.scale - 1) && (dot > w.arc || d < 48)) hitEnemy()
+    } else {
+      const el = svgEl(SHOT_ART[w.shot], layer.shots)
+      S.shots.push({
+        owner: 'hero', kind: w.shot, el, spin: 0,
+        x: h.x + h.dir.x * 24, y: h.y - 8 + h.dir.y * 24,
+        vx: h.dir.x * w.speed, vy: h.dir.y * w.speed, homing: w.homing || 0,
+      })
+    }
+  }
+
+  function hitEnemy () {
+    const h = S.hero
+    const e = S.enemy
+    e.hp = Math.max(0, e.hp - CONFIG.attackDamage)
+    e.flash = 0.12
+    // すこし ふきとばす
+    const dx = e.x - h.x
+    const dy = e.y - h.y
+    const d = Math.hypot(dx, dy) || 1
+    e.x = clamp(e.x + dx / d * 10, X0, X1)
+    e.y = clamp(e.y + dy / d * 10, Y0, Y1)
+    SFX.hit()
+    sparkFx(e.x + rand(-12, 12), e.y + rand(-12, 8))
+    popText(e.x, e.y - 40 * e.scale, '-' + CONFIG.attackDamage, '#ffffff')
+    updateHud()
+  }
+
+  function hurtHero () {
+    const h = S.hero
+    if (h.inv > 0) return
+    h.hp = Math.max(0, h.hp - CONFIG.enemyDamage)
+    h.inv = CONFIG.hurtInvincible
+    SFX.hurt()
+    clawFx(h.x, h.y - 10)
+    popText(h.x, h.y - 50, '-' + CONFIG.enemyDamage, '#ff7a8a')
+    if (navigator.vibrate) navigator.vibrate(40)
+    updateHud()
+  }
+
+  function enemyShoot () {
+    const h = S.hero
+    const e = S.enemy
+    const dx = h.x - e.x
+    const dy = (h.y - 8) - e.y
+    const d = Math.hypot(dx, dy) || 1
+    const el = svgEl(SHOT_ART.fire, layer.shots)
+    S.shots.push({
+      owner: 'enemy', kind: 'fire', el, spin: 0,
+      x: e.x, y: e.y,
+      vx: dx / d * S.params.shotSpeed, vy: dy / d * S.params.shotSpeed, homing: 0,
+    })
+    SFX.fire()
+  }
+
+  // ===== まいフレーム の しょり =====
+  function update (dt) {
+    const h = S.hero
+    const e = S.enemy
+    const P = S.params
+
+    // ゆうしゃ の いどう
+    let mx = input.x
+    let my = input.y
+    if (keys.size) {
+      mx = (keys.has('ArrowRight') || keys.has('d') ? 1 : 0) - (keys.has('ArrowLeft') || keys.has('a') ? 1 : 0)
+      my = (keys.has('ArrowDown') || keys.has('s') ? 1 : 0) - (keys.has('ArrowUp') || keys.has('w') ? 1 : 0)
+    }
+    const mag = Math.hypot(mx, my)
+    h.moving = mag > 0.15
+    if (h.moving) {
+      const k = Math.min(mag, 1) / mag
+      h.x = clamp(h.x + mx * k * CONFIG.heroSpeed * dt, X0, X1)
+      h.y = clamp(h.y + my * k * CONFIG.heroSpeed * dt, Y0, Y1)
+      h.dir = { x: mx / mag, y: my / mag }
+      if (Math.abs(h.dir.x) > 0.2) h.face = h.dir.x > 0 ? 1 : -1
+    }
+    h.cd = Math.max(0, h.cd - dt)
+    h.swing = Math.max(0, h.swing - dt)
+    h.inv = Math.max(0, h.inv - dt)
+
+    // あくま
+    e.flash = Math.max(0, e.flash - dt)
+    e.atkCd -= dt
+    e.shotCd -= dt
+    e.think -= dt
+    const dx = h.x - e.x
+    const dy = h.y - e.y
+    const dist = Math.hypot(dx, dy) || 1
+    if (e.state === 'move') {
+      if (e.think <= 0) {
+        e.think = rand(0.8, 2.2)
+        e.chasing = Math.random() < P.chase
+        if (!e.chasing) e.target = { x: rand(X0, X1), y: rand(Y0, Y1) }
+      }
+      const tx = e.chasing ? h.x : e.target.x
+      const ty = e.chasing ? h.y : e.target.y
+      const ex = tx - e.x
+      const ey = ty - e.y
+      const ed = Math.hypot(ex, ey)
+      if (ed > 4) {
+        const step = Math.min(ed, P.speed * dt)
+        e.x = clamp(e.x + ex / ed * step, X0, X1)
+        e.y = clamp(e.y + ey / ed * step, Y0, Y1)
+        if (Math.abs(ex) > 4) e.face = ex > 0 ? 1 : -1
+      }
+      if (dist < 72 * e.scale && e.atkCd <= 0) {
+        e.state = 'windup'
+        e.t = P.windup
+        SFX.alert()
+      } else if (P.shoot && e.shotCd <= 0 && dist > 120) {
+        enemyShoot()
+        e.shotCd = P.shotCd
+      }
+    } else if (e.state === 'windup') {
+      e.t -= dt
+      e.face = dx > 0 ? 1 : -1
+      if (e.t <= 0) {
+        e.state = 'move'
+        e.atkCd = P.atkCd
+        clawFx(e.x + dx / dist * 36, e.y + dy / dist * 36)
+        if (dist < 86 * e.scale) hurtHero()
+      }
+    }
+
+    // ぶつかったら おしあう
+    const minD = 44
+    if (dist < minD) {
+      const push = (minD - dist) / 2
+      h.x = clamp(h.x + dx / dist * push, X0, X1)
+      h.y = clamp(h.y + dy / dist * push, Y0, Y1)
+      e.x = clamp(e.x - dx / dist * push, X0, X1)
+      e.y = clamp(e.y - dy / dist * push, Y0, Y1)
+    }
+
+    // とびどうぐ
+    S.shots = S.shots.filter((s) => {
+      if (s.homing) {
+        const want = Math.atan2(e.y - s.y, e.x - s.x)
+        const now = Math.atan2(s.vy, s.vx)
+        let diff = want - now
+        while (diff > Math.PI) diff -= Math.PI * 2
+        while (diff < -Math.PI) diff += Math.PI * 2
+        const turn = clamp(diff, -s.homing * dt, s.homing * dt)
+        const sp = Math.hypot(s.vx, s.vy)
+        s.vx = Math.cos(now + turn) * sp
+        s.vy = Math.sin(now + turn) * sp
+      }
+      s.x += s.vx * dt
+      s.y += s.vy * dt
+      s.spin += dt * 8
+      let gone = s.x < -30 || s.x > 430 || s.y < 120 || s.y > 550
+      if (!gone && s.owner === 'hero' && Math.hypot(s.x - e.x, s.y - e.y) < 30 * e.scale + 8) {
+        hitEnemy()
+        gone = true
+      }
+      if (!gone && s.owner === 'enemy' && Math.hypot(s.x - h.x, s.y - (h.y - 8)) < 24) {
+        hurtHero()
+        gone = true
+      }
+      if (gone) s.el.remove()
+      return !gone
+    })
+
+    if (e.hp <= 0) win()
+    else if (h.hp <= 0) lose()
+  }
+
+  function updateFx (dt) {
+    S.fx = S.fx.filter((f) => {
+      f.t += dt
+      const p = Math.min(f.t / f.life, 1)
+      if (f.update) f.update(f, p)
+      if (p >= 1) { f.el.remove(); return false }
+      return true
+    })
+  }
+
+  function draw (time) {
+    const h = S.hero
+    const e = S.enemy
+    h.el.setAttribute('transform', `translate(${h.x} ${h.y})`)
+    h.flip.setAttribute('transform', `scale(${h.face} 1)`)
+    h.bob.setAttribute('transform', `translate(0 ${h.moving ? Math.sin(time * 18) * 2 : 0})`)
+    const melee = WEAPONS[S.weapon].type === 'melee'
+    const p = h.swing > 0 ? 1 - h.swing / 0.2 : 0
+    const angle = 20 + Math.sin(p * Math.PI) * (melee ? 110 : 45)
+    h.weaponEl.setAttribute('transform', `translate(18 12) rotate(${angle})`)
+    h.el.setAttribute('opacity', h.inv > 0 && Math.floor(time * 20) % 2 ? '0.35' : '1')
+
+    e.el.setAttribute('transform', `translate(${e.x} ${e.y}) scale(${e.scale})`)
+    e.flip.setAttribute('transform', `scale(${e.face} 1)`)
+    e.flashEl.setAttribute('opacity', e.flash > 0 ? '0.75' : '0')
+    e.alertEl.setAttribute('opacity', e.state === 'windup' ? '1' : '0')
+
+    S.shots.forEach((s) => {
+      const rot = s.kind === 'arrow' ? Math.atan2(s.vy, s.vx) * 180 / Math.PI : s.spin * 57
+      s.el.setAttribute('transform', `translate(${s.x} ${s.y}) rotate(${rot})`)
+    })
+
+    // てまえ に いる ほうを うえに かさねる
+    const heroFirst = h.y < e.y
+    const first = layer.chars.firstChild
+    if (heroFirst && first !== h.el) layer.chars.insertBefore(h.el, e.el)
+    if (!heroFirst && first !== e.el) layer.chars.insertBefore(e.el, h.el)
+  }
+
+  async function win () {
+    const myId = S.id
+    S.playing = false
+    SFX.win()
+    await showMessage(`やったね！<br>${looks(S.level).name} を たおした！<br>レベルアップ！`, 2000)
+    if (!S || S.id !== myId) return
+    S.level++
+    if (CONFIG.healOnLevelUp) S.hero.hp = CONFIG.heroMaxHp
+    startRound()
+  }
+
+  function lose () {
+    const myId = S.id
+    S.playing = false
+    SFX.lose()
+    $('finalLv').textContent = S.level
+    const svg = $('overArt')
+    svg.innerHTML = '<rect x="20" y="150" width="340" height="10" rx="5" fill="#2b2458"/>'
+    svgEl(heroArt(S.weapon, true), svg).setAttribute('transform', 'translate(120 105) rotate(-8)')
+    const d = svgEl(demonArt(), svg)
+    d.setAttribute('transform', `translate(265 95) scale(${S.params.scale})`)
+    const look = looks(S.level)
+    d.querySelector('.d-skin').setAttribute('fill', look.skin)
+    d.querySelector('.d-tail').setAttribute('stroke', look.skin)
+    d.querySelector('.d-belly').setAttribute('fill', look.belly)
+    d.querySelector('.d-crown').setAttribute('display', look.crown ? 'inline' : 'none')
+    d.querySelector('.d-flip').setAttribute('transform', 'scale(-1 1)')
+    setTimeout(() => { if (S && S.id === myId) show('over') }, 900)
+  }
+
+  let last = performance.now()
+  function frame (t) {
+    const dt = Math.min((t - last) / 1000, 0.05)
+    last = t
+    if (S && $('battle').classList.contains('active')) {
+      if (S.playing) update(dt)
+      updateFx(dt)
+      draw(t / 1000)
+    }
+    requestAnimationFrame(frame)
+  }
+  requestAnimationFrame(frame)
+
+  // ===== そうさ =====
+  const joy = $('joy')
+  const knob = $('knob')
+  let joyId = null
+  let joyRect = null
+  function moveJoy (ev) {
+    const cx = joyRect.left + joyRect.width / 2
+    const cy = joyRect.top + joyRect.height / 2
+    let dx = ev.clientX - cx
+    let dy = ev.clientY - cy
+    const max = joyRect.width / 2 - 22
+    const d = Math.hypot(dx, dy)
+    if (d > max) { dx *= max / d; dy *= max / d }
+    knob.style.transform = `translate(${dx}px, ${dy}px)`
+    input.x = dx / max
+    input.y = dy / max
+  }
+  function endJoy (ev) {
+    if (ev.pointerId !== joyId) return
+    joyId = null
+    input.x = 0
+    input.y = 0
+    knob.style.transform = ''
+  }
+  joy.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault()
+    ac()
+    joyId = ev.pointerId
+    joy.setPointerCapture(ev.pointerId)
+    joyRect = joy.getBoundingClientRect()
+    moveJoy(ev)
+  })
+  joy.addEventListener('pointermove', (ev) => { if (ev.pointerId === joyId) moveJoy(ev) })
+  joy.addEventListener('pointerup', endJoy)
+  joy.addEventListener('pointercancel', endJoy)
+  joy.addEventListener('lostpointercapture', endJoy)
+
+  const atkBtn = $('atkBtn')
+  atkBtn.addEventListener('pointerdown', (ev) => {
+    ev.preventDefault()
+    atkBtn.classList.add('press')
+    heroAttack()
+  })
+  const release = () => atkBtn.classList.remove('press')
+  atkBtn.addEventListener('pointerup', release)
+  atkBtn.addEventListener('pointercancel', release)
+  atkBtn.addEventListener('pointerleave', release)
+
+  // パソコン で ためす とき よう（やじるし キー / WASD + スペース）
+  const MOVE_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'w', 'a', 's', 'd']
+  window.addEventListener('keydown', (ev) => {
+    if (MOVE_KEYS.includes(ev.key)) { keys.add(ev.key); ev.preventDefault() }
+    if (ev.key === ' ' || ev.key === 'j') { heroAttack(); ev.preventDefault() }
+  })
+  window.addEventListener('keyup', (ev) => keys.delete(ev.key))
+  window.addEventListener('blur', () => keys.clear())
+  document.addEventListener('contextmenu', (ev) => ev.preventDefault())
+})()
+</script>
+</body>
+</html>
