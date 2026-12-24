@@ -74,6 +74,9 @@ h2 { font-size: 1.5rem; font-weight: 700; }
   padding: 12px 8px; display: grid; gap: 4px; justify-items: center; cursor: pointer;
 }
 .weapon:active { background: var(--card-hi); border-color: var(--moon); }
+.weapon.current { border-color: var(--moon); }
+.weapon .now { display: none; font-style: normal; font-size: .75rem; color: var(--moon); font-weight: 700; }
+.weapon.current .now { display: block; }
 .weapon svg { width: 76px; height: 76px; }
 .weapon b { font-size: 1.2rem; }
 .weapon span { font-size: .82rem; color: var(--muted); line-height: 1.45; }
@@ -88,8 +91,7 @@ h2 { font-size: 1.5rem; font-weight: 700; }
   border: 2px solid var(--card-hi); border-radius: 999px; padding: 4px 12px; cursor: pointer;
 }
 .sound[aria-pressed="true"] { color: var(--ink); border-color: var(--moon); }
-.bar-row { display: grid; grid-template-columns: 7.5em 1fr 2.4em; align-items: center; gap: 8px; font-size: .9rem; font-weight: 700; text-align: left; }
-.bar-row .num { text-align: right; font-variant-numeric: tabular-nums; }
+.bar-row { display: grid; grid-template-columns: 7.5em 1fr; align-items: center; gap: 8px; font-size: .9rem; font-weight: 700; text-align: left; }
 .meter { height: 12px; background: #0c1030; border-radius: 999px; overflow: hidden; }
 .meter i { display: block; height: 100%; width: 100%; border-radius: 999px; transition: width .15s; }
 #heroBar { background: var(--hero); }
@@ -153,7 +155,7 @@ h2 { font-size: 1.5rem; font-weight: 700; }
   </section>
 
   <section id="select" class="screen">
-    <h2>ぶきを えらんでね</h2>
+    <h2 id="selectTitle">ぶきを えらんでね</h2>
     <div id="weapons" class="weapons"></div>
   </section>
 
@@ -166,12 +168,10 @@ h2 { font-size: 1.5rem; font-weight: 700; }
       <div class="bar-row">
         <span id="enemyName">こあくま</span>
         <div class="meter"><i id="enemyBar"></i></div>
-        <span class="num" id="enemyHp">100</span>
       </div>
       <div class="bar-row">
         <span>ゆうしゃ</span>
         <div class="meter"><i id="heroBar"></i></div>
-        <span class="num" id="heroHp">100</span>
       </div>
     </div>
 
@@ -264,8 +264,12 @@ h2 { font-size: 1.5rem; font-weight: 700; }
   const CONFIG = {
     heroMaxHp: 100,
     enemyMaxHp: 100,
-    attackDamage: 1,      // ゆうしゃ の こうげき 1かい で へる かず
-    enemyDamage: 1,       // あくま の こうげき 1かい で へる かず
+    attackDamage: 1,      // ゆうしゃ の きほん の こうげきりょく（これ × ばいりつ）
+    mulMin: 5,            // きょり が いちばん わるい とき の ばいりつ
+    mulMax: 8,            // きょり が いちばん いい とき の ばいりつ
+    mulSpecial: 10,       // カウンター・かいしん の ばいりつ
+    critRate: 0.1,        // かいしん が でる かくりつ
+    enemyDamagePerLevel: 1, // あくま の こうげきりょく（レベル × これ）
     heroSpeed: 170,       // ゆうしゃ の はやさ
     healOnLevelUp: true,  // レベルアップ で ゆうしゃ の たいりょく を もどすか
     hurtInvincible: 0.6,  // こうげき された あと むてき に なる じかん（びょう）
@@ -425,6 +429,7 @@ h2 { font-size: 1.5rem; font-weight: 700; }
     bow: () => tone(1300, 600, 0.07, 'square', 0, 0.04),
     wand: () => { tone(800, 1600, 0.15, 'sine', 0, 0.08); tone(1200, 2000, 0.1, 'sine', 0.06, 0.05) },
     hit: () => tone(320, 110, 0.08, 'square', 0, 0.06),
+    crit: () => { tone(600, 1400, 0.12, 'square', 0, 0.07); tone(1400, 1800, 0.2, 'triangle', 0.1, 0.08) },
     hurt: () => tone(220, 80, 0.18, 'sawtooth', 0, 0.08),
     alert: () => tone(1000, 1000, 0.05, 'square', 0, 0.03),
     fire: () => tone(260, 520, 0.16, 'triangle', 0, 0.07),
@@ -477,14 +482,37 @@ h2 { font-size: 1.5rem; font-weight: 700; }
       const btn = document.createElement('button')
       btn.type = 'button'
       btn.className = 'weapon'
-      btn.innerHTML = `<svg viewBox="-32 -56 64 72"><g transform="rotate(25 0 -18)">${WEAPON_ART[key]}</g></svg><b>${w.name}</b><span>${w.hint}</span>`
-      btn.addEventListener('click', () => { SFX.tap(); newGame(key) })
+      btn.dataset.key = key
+      btn.innerHTML = `<em class="now">いまの ぶき</em><svg viewBox="-32 -56 64 72"><g transform="rotate(25 0 -18)">${WEAPON_ART[key]}</g></svg><b>${w.name}</b><span>${w.hint}</span>`
+      btn.addEventListener('click', () => {
+        SFX.tap()
+        if (S && S.continuing) continueWithWeapon(key)
+        else newGame(key)
+      })
       box.appendChild(btn)
     })
   })()
 
-  $('startBtn').addEventListener('click', () => { SFX.tap(); show('select') })
-  $('retryBtn').addEventListener('click', () => { SFX.tap(); show('select') })
+  // continuing: レベルアップ の あと（つづきから）なら true
+  function openSelect (continuing) {
+    if (S) S.continuing = continuing
+    $('selectTitle').textContent = continuing ? 'つぎの ぶきを えらんでね' : 'ぶきを えらんでね'
+    document.querySelectorAll('.weapon').forEach((b) => {
+      b.classList.toggle('current', continuing && b.dataset.key === S.weapon)
+    })
+    show('select')
+  }
+
+  function continueWithWeapon (key) {
+    S.continuing = false
+    S.weapon = key
+    S.hero.weaponEl.innerHTML = WEAPON_ART[key]
+    show('battle')
+    startRound()
+  }
+
+  $('startBtn').addEventListener('click', () => { SFX.tap(); openSelect(false) })
+  $('retryBtn').addEventListener('click', () => { SFX.tap(); openSelect(false) })
 
   // ===== ゲーム の じょうたい =====
   let S = null
@@ -564,8 +592,6 @@ h2 { font-size: 1.5rem; font-weight: 700; }
     const e = S.enemy
     $('lv').textContent = S.level
     $('enemyName').textContent = looks(S.level).name
-    $('enemyHp').textContent = e.hp
-    $('heroHp').textContent = h.hp
     $('enemyBar').style.width = (e.hp / CONFIG.enemyMaxHp * 100) + '%'
     $('heroBar').style.width = (h.hp / CONFIG.heroMaxHp * 100) + '%'
   }
@@ -576,8 +602,8 @@ h2 { font-size: 1.5rem; font-weight: 700; }
     el.setAttribute('transform', `translate(${x} ${y})`)
     S.fx.push({ el, x, y, t: 0, life, update })
   }
-  function popText (x, y, text, color) {
-    addFx(`<text text-anchor="middle" font-size="22" font-weight="700" fill="${color}" stroke="#1a1530" stroke-width="3" paint-order="stroke" font-family="Zen Maru Gothic, sans-serif">${text}</text>`,
+  function popText (x, y, text, color, size = 22) {
+    addFx(`<text text-anchor="middle" font-size="${size}"font-weight="700" fill="${color}" stroke="#1a1530" stroke-width="3" paint-order="stroke" font-family="Zen Maru Gothic, sans-serif">${text}</text>`,
       x + rand(-10, 10), y, 0.6, (f, p) => {
         f.el.setAttribute('transform', `translate(${f.x} ${f.y - p * 40})`)
         f.el.setAttribute('opacity', String(1 - p))
@@ -595,10 +621,10 @@ h2 { font-size: 1.5rem; font-weight: 700; }
     addFx('<path d="M-14 -16 L6 12 M-4 -18 L14 10 M6 -18 L20 4" stroke="#ff5a6e" stroke-width="4" stroke-linecap="round"/>',
       x, y, 0.25, (f, p) => f.el.setAttribute('opacity', String(1 - p)))
   }
-  function sparkFx (x, y) {
+  function sparkFx (x, y, size = 1) {
     addFx('<path d="M0 -14 L3 -3 L14 0 L3 3 L0 14 L-3 3 L-14 0 L-3 -3 Z" fill="#ffe9a8"/>',
-      x, y, 0.2, (f, p) => {
-        f.el.setAttribute('transform', `translate(${f.x} ${f.y}) scale(${0.6 + p})`)
+      x, y, 0.2 + size * 0.1, (f, p) => {
+        f.el.setAttribute('transform', `translate(${f.x} ${f.y}) scale(${size * (0.6 + p)})`)
         f.el.setAttribute('opacity', String(1 - p))
       })
   }
@@ -620,42 +646,65 @@ h2 { font-size: 1.5rem; font-weight: 700; }
       const dy = e.y - h.y
       const d = Math.hypot(dx, dy) || 1
       const dot = (dx * h.dir.x + dy * h.dir.y) / d
-      if (d < w.range + 30 * (e.scale - 1) && (dot > w.arc || d < 48)) hitEnemy()
+      const reach = w.range + 30 * (e.scale - 1)
+      if (d < reach && (dot > w.arc || d < 48)) {
+        // ちかい ほど つよい（くっついてたら 1、ぎりぎり とどく なら 0）
+        hitEnemy(1 - clamp((d - 48) / (reach - 48), 0, 1))
+      }
     } else {
       const el = svgEl(SHOT_ART[w.shot], layer.shots)
       S.shots.push({
         owner: 'hero', kind: w.shot, el, spin: 0,
         x: h.x + h.dir.x * 24, y: h.y - 8 + h.dir.y * 24,
+        sx: h.x, sy: h.y - 8,
         vx: h.dir.x * w.speed, vy: h.dir.y * w.speed, homing: w.homing || 0,
       })
     }
   }
 
-  function hitEnemy () {
+  // good: 0〜1（きょり が いいほど 1）
+  function hitEnemy (good) {
     const h = S.hero
     const e = S.enemy
-    e.hp = Math.max(0, e.hp - CONFIG.attackDamage)
-    e.flash = 0.12
-    // すこし ふきとばす
+    let mul = Math.round(CONFIG.mulMin + (CONFIG.mulMax - CONFIG.mulMin) * good)
+    let label = ''
+    if (e.state === 'windup') {
+      // 「！」の あいだ に あてたら カウンター。あくま の こうげき は キャンセル
+      mul = CONFIG.mulSpecial
+      label = 'カウンター！'
+      e.state = 'move'
+      e.atkCd = S.params.atkCd
+    } else if (Math.random() < CONFIG.critRate) {
+      mul = CONFIG.mulSpecial
+      label = 'かいしん！'
+    }
+    e.hp = Math.max(0, e.hp - CONFIG.attackDamage * mul)
+    e.flash = label ? 0.25 : 0.12
+    // ふきとばす（つよい こうげき ほど とおくへ）
     const dx = e.x - h.x
     const dy = e.y - h.y
     const d = Math.hypot(dx, dy) || 1
-    e.x = clamp(e.x + dx / d * 10, X0, X1)
-    e.y = clamp(e.y + dy / d * 10, Y0, Y1)
-    SFX.hit()
-    sparkFx(e.x + rand(-12, 12), e.y + rand(-12, 8))
-    popText(e.x, e.y - 40 * e.scale, '-' + CONFIG.attackDamage, '#ffffff')
+    const knock = label ? 28 : 6 + mul
+    e.x = clamp(e.x + dx / d * knock, X0, X1)
+    e.y = clamp(e.y + dy / d * knock, Y0, Y1)
+    sparkFx(e.x + rand(-12, 12), e.y + rand(-12, 8), label ? 2 : 0.6 + good * 0.6)
+    if (label) {
+      SFX.crit()
+      popText(e.x, e.y - 48 * e.scale, label, '#ffe14d', 28)
+      if (navigator.vibrate) navigator.vibrate([30, 40, 30])
+    } else {
+      SFX.hit()
+    }
     updateHud()
   }
 
   function hurtHero () {
     const h = S.hero
     if (h.inv > 0) return
-    h.hp = Math.max(0, h.hp - CONFIG.enemyDamage)
+    h.hp = Math.max(0, h.hp - CONFIG.enemyDamagePerLevel * S.level)
     h.inv = CONFIG.hurtInvincible
     SFX.hurt()
     clawFx(h.x, h.y - 10)
-    popText(h.x, h.y - 50, '-' + CONFIG.enemyDamage, '#ff7a8a')
     if (navigator.vibrate) navigator.vibrate(40)
     updateHud()
   }
@@ -773,7 +822,8 @@ h2 { font-size: 1.5rem; font-weight: 700; }
       s.spin += dt * 8
       let gone = s.x < -30 || s.x > 430 || s.y < 120 || s.y > 550
       if (!gone && s.owner === 'hero' && Math.hypot(s.x - e.x, s.y - e.y) < 30 * e.scale + 8) {
-        hitEnemy()
+        // とびどうぐ は とおく から あてる ほど つよい
+        hitEnemy(clamp((Math.hypot(s.x - s.sx, s.y - s.sy) - 60) / 200, 0, 1))
         gone = true
       }
       if (!gone && s.owner === 'enemy' && Math.hypot(s.x - h.x, s.y - (h.y - 8)) < 24) {
@@ -835,7 +885,7 @@ h2 { font-size: 1.5rem; font-weight: 700; }
     if (!S || S.id !== myId) return
     S.level++
     if (CONFIG.healOnLevelUp) S.hero.hp = CONFIG.heroMaxHp
-    startRound()
+    openSelect(true)
   }
 
   function lose () {
